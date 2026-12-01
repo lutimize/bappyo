@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>밥표 · 모임 밥집, 한 표씩 정하기</title>
+<meta name="description" content="동네만 넣으면 카드 결제가 많은 집부터 보여 주고, 후보를 골라 단톡방에 투표판 링크로 보내는 모임 밥집 투표 서비스.">
+<meta property="og:title" content="밥표 · 오늘 어디서 먹을지 한 표씩">
+<meta property="og:description" content="결제 데이터로 후보를 고르고, 단톡방에서 투표로 정해요.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f3f4f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="/" aria-label="밥표 처음으로">
+      <span class="brand-mark" aria-hidden="true">표</span>
+      <span class="brand-name">밥표</span>
+    </a>
+    <span class="mode-pill" id="modePill" hidden>데모 데이터</span>
+  </header>
+
+  <div class="inapp" id="inappBanner" hidden>
+    <p>카카오톡 안에서 열었어요. 기본 브라우저로 열면 가게 상세 화면이 더 잘 보여요.</p>
+    <a class="btn btn-ghost btn-sm" id="inappOpen" href="#">브라우저로 열기</a>
+  </div>
+
+  <!-- 검색·후보 고르기 -->
+  <main id="viewSearch">
+    <section class="hero">
+      <h1>밥집은 결제 데이터로 고르고,<br>정하는 건 한 표씩.</h1>
+      <p class="lede">동네만 넣으면 카드 결제가 많은 집부터 보여 줘요. 후보를 담아 투표판 링크를 단톡방에 보내세요.</p>
+    </section>
+
+    <form class="search" id="searchForm" autocomplete="off">
+      <div class="field">
+        <label for="q">어디서 먹어요?</label>
+        <div class="search-row">
+          <input id="q" name="q" type="search" inputmode="search" maxlength="40" placeholder="서면역, 강남역, 부산 사상구" aria-describedby="qHelp" required>
+          <button class="btn btn-primary" type="submit" id="searchBtn"><i class="ph ph-magnifying-glass" aria-hidden="true"></i>찾기</button>
+        </div>
+        <p class="help" id="qHelp">역·동네·구 이름을 넣으면 그 주변 가게를 찾아요.</p>
+        <div class="quick" id="quickAreas" aria-label="자주 찾는 곳">
+          <button type="button" class="chip" data-q="서면역">서면역</button>
+          <button type="button" class="chip" data-q="부산대역">부산대역</button>
+          <button type="button" class="chip" data-q="해운대역">해운대역</button>
+          <button type="button" class="chip" data-q="강남역">강남역</button>
+          <button type="button" class="chip" data-q="홍대입구역">홍대입구역</button>
+          <button type="button" class="chip" data-q="을지로입구역">을지로입구역</button>
+        </div>
+      </div>
+      <fieldset class="field">
+        <legend>뭐 먹을까요?</legend>
+        <div class="cats" id="cats"></div>
+      </fieldset>
+    </form>
+
+    <section class="results" id="results" aria-live="polite" hidden>
+      <div class="results-head">
+        <div>
+          <h2 id="resultsTitle"></h2>
+          <p class="help" id="resultsSub"></p>
+        </div>
+        <button class="btn btn-ghost btn-sm" type="button" id="top3Btn"><i class="ph ph-lightning" aria-hidden="true"></i>상위 3곳 담기</button>
+      </div>
+      <div class="filters" role="group" aria-label="걸러 보기">
+        <button type="button" class="chip toggle" data-filter="open" aria-pressed="false">지금 영업 예상</button>
+        <button type="button" class="chip toggle" data-filter="group" aria-pressed="false">회식 적합</button>
+        <button type="button" class="chip toggle" data-filter="local" aria-pressed="false">동네 단골이 많은 집</button>
+        <button type="button" class="chip toggle" data-filter="foreign" aria-pressed="false">외국인 방문</button>
+      </div>
+      <ol class="cards" id="cards"></ol>
+      <div class="state" id="emptyFiltered" hidden>
+        <i class="ph ph-funnel-simple" aria-hidden="true"></i>
+        <p>조건에 맞는 집이 없어요. 걸러 보기를 하나 풀어 보세요.</p>
+      </div>
+      <button class="btn btn-ghost more" type="button" id="moreBtn" hidden>더 보기</button>
+      <p class="source" id="source"></p>
+    </section>
+
+    <div class="state" id="searchLoading" hidden>
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+    </div>
+    <div class="state" id="searchError" hidden role="alert">
+      <i class="ph ph-cloud-warning" aria-hidden="true"></i>
+      <p id="searchErrorText"></p>
+    </div>
+    <div class="state" id="searchEmpty" hidden>
+      <i class="ph ph-map-pin-line" aria-hidden="true"></i>
+      <p>이 조건으로는 가게를 찾지 못했어요. 구 이름처럼 더 넓게 넣거나 다른 메뉴를 골라 보세요.</p>
+    </div>
+
+    <section class="how" id="how">
+      <h2>이렇게 써요</h2>
+      <ol class="how-list">
+        <li><i class="ph ph-map-pin" aria-hidden="true"></i><div><strong>동네를 넣어요</strong><span>역 이름도 돼요. 카드 결제 매출이 높은 집부터 나와요.</span></div></li>
+        <li><i class="ph ph-hand-pointing" aria-hidden="true"></i><div><strong>후보를 2~5곳 담아요</strong><span>회식 적합, 지금 영업 예상으로 걸러 볼 수 있어요.</span></div></li>
+        <li><i class="ph ph-chat-circle-dots" aria-hidden="true"></i><div><strong>링크를 단톡방에 보내요</strong><span>로그인 없이 한 표씩. 결과는 바로 보여요.</span></div></li>
+      </ol>
+    </section>
+  </main>
+
+  <!-- 투표판 -->
+  <main id="viewPoll" hidden>
+    <div class="state" id="pollLoading">
+      <div class="skel"></div><div class="skel"></div><div class="skel"></div>
+    </div>
+    <div class="state" id="pollError" hidden role="alert">
+      <i class="ph ph-calendar-x" aria-hidden="true"></i>
+      <p id="pollErrorText"></p>
+      <a class="btn btn-primary" href="/">새 투표판 만들기</a>
+    </div>
+    <section id="pollBody" hidden>
+      <div class="poll-head">
+        <h1 id="pollTitle"></h1>
+        <p class="help" id="pollMeta"></p>
+      </div>
+      <div class="share" id="shareBox">
+        <p class="share-text" id="shareHint">이 링크를 단톡방에 보내면 모두 한 표씩 고를 수 있어요.</p>
+        <div class="share-row">
+          <input id="shareUrl" type="text" readonly aria-label="투표판 링크">
+          <button class="btn btn-primary btn-sm" type="button" id="shareBtn"><i class="ph ph-share-network" aria-hidden="true"></i>보내기</button>
+        </div>
+        <p class="help" id="shareStatus" aria-live="polite"></p>
+      </div>
+      <p class="help poll-tip">고르기 전에 '잇플에서 보기'로 실시간 영업 여부를 확인해 보세요.</p>
+      <ol class="cards poll-cards" id="pollCards"></ol>
+      <p class="help" id="pollNote"></p>
+      <div class="poll-foot">
+        <button class="btn btn-ghost" type="button" id="refreshBtn"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i>결과 새로 보기</button>
+        <a class="btn btn-ghost" href="/" id="newPollLink"><i class="ph ph-plus" aria-hidden="true"></i>우리도 투표판 만들기</a>
+      </div>
+      <p class="source" id="pollSource"></p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>밥표는 개인 개발자가 만든 서비스이며 BC카드·eat.pl 잇플의 공식 서비스가 아닙니다.</p>
+    <p>가게 정보: eat.pl 잇플 · BC카드 결제 데이터 기반(최근 1개월). 영업 시간은 결제 승인 시각으로 추정한 값이라 실제와 다를 수 있어요.</p>
+    <p>투표판은 3일 뒤 자동으로 지워지고, 투표한 사람의 이름이나 연락처는 받지 않아요.</p>
+  </footer>
+</div>
+
+<!-- 담은 후보(검색 화면 하단 고정) -->
+<div class="tray" id="tray" hidden>
+  <div class="tray-inner">
+    <div class="tray-picks" id="trayPicks" aria-live="polite"></div>
+    <div class="tray-row">
+      <label class="sr-only" for="pollTitleInput">투표판 제목</label>
+      <input id="pollTitleInput" type="text" maxlength="30" placeholder="제목(선택): 금요일 팀 점심">
+      <button class="btn btn-primary" type="button" id="createBtn" disabled>투표판 만들기</button>
+    </div>
+    <p class="help tray-error" id="trayError" role="alert" hidden></p>
+  </div>
+</div>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>
